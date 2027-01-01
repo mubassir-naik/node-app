@@ -1,0 +1,69 @@
+---
+- name: Deploy Node.js App
+  hosts: webservers
+  become: yes
+
+  vars:
+    repo_url: "https://github.com/mubassir-naik/node-app.git"
+    app_dir: "/opt/node-app"
+    app_user: "ubuntu"
+    node_version: "22"
+    app_port: 3000
+
+  tasks:
+    - name: Install dependencies
+      apt:
+        name: [git, curl]
+        state: present
+        update_cache: yes
+
+    - name: Download Node.js setup script
+      get_url:
+        url: "https://deb.nodesource.com/setup_{{ node_version }}.x"
+        dest: /tmp/nodesource_setup.sh
+
+    - name: Add Node.js repository
+      command: bash /tmp/nodesource_setup.sh
+
+    - name: Install Node.js
+      apt:
+        name: nodejs
+        state: latest
+
+    - name: Create app directory
+      file:
+        path: "{{ app_dir }}"
+        state: directory
+        owner: "{{ app_user }}"
+
+    - name: Clone repository
+      become_user: "{{ app_user }}"
+      git:
+        repo: "{{ repo_url }}"
+        dest: "{{ app_dir }}"
+        version: main
+
+    - name: Create app service
+      copy:
+        dest: /etc/systemd/system/node-app.service
+        content: |
+          [Unit]
+          Description=Node.js app
+          After=network.target
+
+          [Service]
+          User={{ app_user }}
+          WorkingDirectory={{ app_dir }}
+          Environment=PORT={{ app_port }}
+          ExecStart=/usr/bin/npm start
+          Restart=always
+
+          [Install]
+          WantedBy=multi-user.target
+
+    - name: Start app
+      systemd:
+        name: node-app
+        state: restarted
+        enabled: yes
+        daemon_reload: yes
